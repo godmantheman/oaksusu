@@ -60,11 +60,43 @@ CREATE TABLE todos (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- RLS Policies (Basic examples, need refinement)
-ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Public profiles are viewable by everyone" ON profiles FOR SELECT USING (true);
-CREATE POLICY "Users can insert their own profile" ON profiles FOR INSERT WITH CHECK (auth.uid() = id);
-CREATE POLICY "Users can update own profile" ON profiles FOR UPDATE USING (auth.uid() = id);
+-- RLS Policies
 
+-- Profiles: Anyone can see profiles, users can only manage their own
+ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public profiles are viewable by everyone" ON profiles;
+CREATE POLICY "Public profiles are viewable by everyone" ON profiles FOR SELECT USING (true);
+CREATE POLICY "Users can manage their own profile" ON profiles FOR ALL USING (auth.uid() = id);
+
+-- Families: Members can see their families, anyone can insert (to create)
 ALTER TABLE families ENABLE ROW LEVEL SECURITY;
--- Further policies for families, messages, etc. will depend on family_members check
+CREATE POLICY "Family members can view their families" ON families FOR SELECT 
+  USING (EXISTS (SELECT 1 FROM family_members WHERE family_id = families.id AND profile_id = auth.uid()));
+CREATE POLICY "Anyone can create a family" ON families FOR INSERT WITH CHECK (auth.uid() = created_by);
+
+-- Family Members: Members can see their family members, anyone can join (insert)
+ALTER TABLE family_members ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Members can view family structure" ON family_members FOR SELECT 
+  USING (EXISTS (SELECT 1 FROM family_members fm WHERE fm.family_id = family_members.family_id AND fm.profile_id = auth.uid()));
+CREATE POLICY "Anyone can join a family" ON family_members FOR INSERT WITH CHECK (auth.uid() = profile_id);
+
+-- Messages: Family members can read/write messages
+ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Members can view messages" ON messages FOR SELECT 
+  USING (EXISTS (SELECT 1 FROM family_members WHERE family_id = messages.family_id AND profile_id = auth.uid()));
+CREATE POLICY "Members can send messages" ON messages FOR INSERT 
+  WITH CHECK (EXISTS (SELECT 1 FROM family_members WHERE family_id = messages.family_id AND profile_id = auth.uid()) AND auth.uid() = sender_id);
+
+-- Schedules: Family members can manage schedules
+ALTER TABLE schedules ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Members can view schedules" ON schedules FOR SELECT 
+  USING (EXISTS (SELECT 1 FROM family_members WHERE family_id = schedules.family_id AND profile_id = auth.uid()));
+CREATE POLICY "Members can manage schedules" ON schedules FOR ALL 
+  USING (EXISTS (SELECT 1 FROM family_members WHERE family_id = schedules.family_id AND profile_id = auth.uid()));
+
+-- Todos: Family members can manage todos
+ALTER TABLE todos ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Members can view todos" ON todos FOR SELECT 
+  USING (EXISTS (SELECT 1 FROM family_members WHERE family_id = todos.family_id AND profile_id = auth.uid()));
+CREATE POLICY "Members can manage todos" ON todos FOR ALL 
+  USING (EXISTS (SELECT 1 FROM family_members WHERE family_id = todos.family_id AND profile_id = auth.uid()));

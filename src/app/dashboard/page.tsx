@@ -52,13 +52,26 @@ export default function Dashboard() {
             .select()
             .single();
 
+        if (familyError) {
+            console.error('Family creation error:', familyError);
+            alert(`가족 생성 실패: ${familyError.message}`);
+            setLoading(false);
+            return;
+        }
+
         if (familyData) {
-            await supabase.from('family_members').insert({
+            const { error: memberError } = await supabase.from('family_members').insert({
                 family_id: familyData.id,
                 profile_id: user.id,
                 role: 'admin'
             });
-            setFamily(familyData);
+
+            if (memberError) {
+                console.error('Member joining error:', memberError);
+                alert(`가족 멤버 추가 실패: ${memberError.message}`);
+            } else {
+                setFamily(familyData);
+            }
         }
         setLoading(false);
     };
@@ -73,15 +86,26 @@ export default function Dashboard() {
             .eq('invite_code', inviteCode.toUpperCase())
             .single();
 
+        if (familyError) {
+            console.error('Family fetch error:', familyError);
+            alert('초대 코드를 찾을 수 없거나 오류가 발생했습니다.');
+            setLoading(false);
+            return;
+        }
+
         if (familyData) {
-            await supabase.from('family_members').insert({
+            const { error: memberError } = await supabase.from('family_members').insert({
                 family_id: familyData.id,
                 profile_id: user.id,
                 role: 'member'
             });
-            setFamily(familyData);
-        } else {
-            alert('올바르지 않은 코드입니다.');
+
+            if (memberError) {
+                console.error('Member join error:', memberError);
+                alert(`가족 가입 실패: ${memberError.message}`);
+            } else {
+                setFamily(familyData);
+            }
         }
         setLoading(false);
     };
